@@ -200,6 +200,9 @@ details.fold summary { cursor: pointer; font-size: 12px; letter-spacing: .09em; 
 .gate label { display: block; font-size: .85rem; color: var(--ink-soft); margin-bottom: .3rem; }
 .gate input { width: 100%; box-sizing: border-box; padding: .6rem .7rem; font: inherit; color: var(--ink); background: var(--field); border: 1px solid var(--rule); border-radius: 4px; }
 .gate button { margin-top: 1rem; padding: .6rem 1rem; font: inherit; font-weight: 600; color: var(--green-ink); background: var(--green); border: 0; border-radius: 4px; cursor: pointer; }
+.gate label.second { margin-top: .8rem; }
+.gate textarea { width: 100%; box-sizing: border-box; margin-top: .3rem; padding: .6rem .7rem; font: .8rem/1.4 ui-monospace, monospace; color: var(--ink); background: var(--field); border: 1px solid var(--rule); border-radius: 4px; word-break: break-all; }
+.gate #lock-back { color: var(--ink); background: transparent; border: 1px solid var(--rule); font-weight: 400; }
 .gate .err { color: var(--amber); margin-top: .8rem; min-height: 1.2em; }
 .draft { margin: 0 0 1rem; padding: .8rem 1rem; background: var(--amber-bg); border: 1px solid var(--rule); border-left: 4px solid var(--amber); border-radius: 4px; font-family: var(--ui); }
 .draft h4 { margin: 0 0 .3rem; font-size: .95rem; }

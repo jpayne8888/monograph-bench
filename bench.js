@@ -602,18 +602,76 @@ async function sync() {
   finally { syncing = false; }
 }
 
+// The password. The key may be published beside this page as key.json, locked
+// with a password: PBKDF2-SHA256 stretches the password into an AES-GCM key.
+// The file is public, so a guesser is limited only by the stretch and by the
+// password's length, which is why a short one is refused when it is set.
+const LOCK_ITER = 600000, LOCK_MIN = 16;
+const b64 = u => btoa(String.fromCharCode(...new Uint8Array(u)));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function lockKey(password, salt, iter) {
+  const raw = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt, iterations: iter }, raw, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+async function lockToken(token, password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await lockKey(password, salt, LOCK_ITER), new TextEncoder().encode(token));
+  return { v: 1, kdf: "PBKDF2-SHA256", iter: LOCK_ITER, salt: b64(salt), iv: b64(iv), ct: b64(ct) };
+}
+// Throws when the password is not the one the key was locked with.
+async function unlockToken(locked, password) {
+  if (!locked || locked.v !== 1 || !(locked.iter >= LOCK_ITER)) throw new Error("unreadable");
+  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(locked.iv) }, await lockKey(password, unb64(locked.salt), locked.iter), unb64(locked.ct));
+  return new TextDecoder().decode(pt);
+}
+async function publishedLock() {
+  try { const r = await fetch("key.json", { cache: "no-store" }); if (!r.ok) return null; const j = await r.json(); return j && j.v === 1 && j.ct ? j : null; } catch { return null; }
+}
+const looksLikeToken = s => /^(github_pat_|gh[pousr]_)/.test(s);
+
 // The door. Nothing is fetched and nothing is shown until GitHub accepts the key.
-function askForKey(message) {
+async function askForKey(message) {
   $("app").hidden = true; $("gate").hidden = false; $("gate-err").textContent = message || "";
   const input = $("gate-token"), open = $("gate-open");
+  const locked = await publishedLock();
+  if (locked) {
+    $("gate-say").textContent = "Type the password. It unlocks the key to the saves, which is then kept in this browser and sent to GitHub and nowhere else. The access token itself opens the bench too.";
+    $("gate-label").textContent = "Password";
+  }
+  const refused = "GitHub did not accept that token for the saves repository. Check that it is the whole token and that it covers that repository.";
   const go = async () => {
-    const token = input.value.trim(); if (!token) return;
-    open.disabled = true; $("gate-err").textContent = "Asking GitHub.";
+    const typed = locked ? input.value : input.value.trim(); if (!typed) return;
+    open.disabled = true;
+    let token = typed.trim(), viaPassword = false;
+    if (locked && !looksLikeToken(token)) {
+      $("gate-err").textContent = "Unlocking.";
+      try { token = await unlockToken(locked, typed); viaPassword = true; }
+      catch { open.disabled = false; $("gate-err").textContent = "That is not the password."; return; }
+    }
+    $("gate-err").textContent = "Asking GitHub.";
     try { await makeStore(token).check(); try { localStorage.setItem(TOKEN_KEY, token); } catch {} input.value = ""; location.reload(); }
-    catch (e) { open.disabled = false; $("gate-err").textContent = e && e.code === "offline" ? "GitHub could not be reached. Check the connection and try again." : "GitHub did not accept that token for the saves repository. Check that it is the whole token and that it covers that repository."; }
+    catch (e) { open.disabled = false; $("gate-err").textContent = e && e.code === "offline" ? "GitHub could not be reached. Check the connection and try again." : viaPassword ? "The password is right, but GitHub no longer accepts the key it unlocks. Paste a new access token, then set the password again." : refused; }
   };
   open.onclick = go; input.onkeydown = e => { if (e.key === "Enter") go(); };
   input.focus();
+}
+
+// Locking the key this browser holds. The result is shown, never sent: this
+// page cannot write to its own repository, so whoever publishes the page
+// commits it as key.json.
+function setPassword(token) {
+  const a = $("lock-a"), b = $("lock-b"), err = $("lock-err");
+  $("app").hidden = true; $("lock").hidden = false; $("lock-done").hidden = true; a.value = b.value = ""; err.textContent = ""; a.focus();
+  $("lock-back").onclick = () => { a.value = b.value = ""; $("lock-out").value = ""; $("lock").hidden = true; $("app").hidden = false; };
+  $("lock-make").onclick = async () => {
+    $("lock-done").hidden = true;
+    if (a.value.length < LOCK_MIN) { err.textContent = "That is " + a.value.length + " characters. The password needs " + LOCK_MIN + " or more."; return; }
+    if (a.value !== b.value) { err.textContent = "The two do not match."; return; }
+    err.textContent = "Locking.";
+    try { $("lock-out").value = JSON.stringify(await lockToken(token, a.value)); a.value = b.value = ""; err.textContent = ""; $("lock-done").hidden = false; $("lock-out").select(); }
+    catch { err.textContent = "This browser could not lock the key."; }
+  };
+  $("lock-copy").onclick = async () => { try { await navigator.clipboard.writeText($("lock-out").value); $("lock-copy").textContent = "Copied"; } catch { $("lock-out").select(); } };
 }
 
 async function start() {
@@ -652,6 +710,7 @@ async function start() {
   showShelf(shelfOf(current));
   paintNav();
 
+  $("set-password").addEventListener("click", () => setPassword(token));
   $("forget").addEventListener("click", () => {
     if (ORDER.some(sl => S[sl].dirty)) { $("store-note").textContent = "Save or discard your unsaved edits first, then remove the key."; return; }
     try { localStorage.removeItem(TOKEN_KEY); } catch {} db.forget(new Set()); location.reload();

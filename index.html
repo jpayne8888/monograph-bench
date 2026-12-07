@@ -8,7 +8,7 @@
 <!-- This page is a shell. It holds no herb text. Everything it shows is read
      from a private repository with a key kept in this browser, and the policy
      below lets the page talk to GitHub's API and to nothing else. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://api.github.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.github.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <title>Monograph Bench</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,11 +18,26 @@
 <body>
 <div class="gate" id="gate" hidden>
   <h1>Monograph Bench</h1>
-  <p>This browser has no key to the saves yet. Paste the access token made for the saves repository. It is kept in this browser only and sent to GitHub and nowhere else.</p>
-  <label for="gate-token">Access token</label>
-  <input type="password" id="gate-token" autocomplete="off" spellcheck="false">
+  <p id="gate-say">This browser has no key to the saves yet. Paste the access token made for the saves repository. It is kept in this browser only and sent to GitHub and nowhere else.</p>
+  <label for="gate-token" id="gate-label">Access token</label>
+  <input type="password" id="gate-token" autocomplete="current-password" spellcheck="false">
   <button type="button" id="gate-open">Open the bench</button>
   <div class="err" id="gate-err" role="status"></div>
+</div>
+<div class="gate" id="lock" hidden>
+  <h1>Set a password</h1>
+  <p>The password unlocks this browser's key from any browser. The locked key is published with this page, where anyone may try guesses against it without limit, so use a phrase of five or more unrelated words. Nothing typed here leaves this browser.</p>
+  <label for="lock-a">Password, 16 characters or more</label>
+  <input type="password" id="lock-a" autocomplete="new-password" spellcheck="false">
+  <label for="lock-b" class="second">The same password again</label>
+  <input type="password" id="lock-b" autocomplete="new-password" spellcheck="false">
+  <button type="button" id="lock-make">Lock the key</button> <button type="button" id="lock-back">Back to the bench</button>
+  <div class="err" id="lock-err" role="status"></div>
+  <div id="lock-done" hidden>
+    <label for="lock-out">The locked key. Copy all of it and hand it to whoever publishes the page, as the file key.json.</label>
+    <textarea id="lock-out" rows="5" readonly spellcheck="false"></textarea>
+    <button type="button" id="lock-copy">Copy</button>
+  </div>
 </div>
 <div class="app" id="app" hidden>
   <div class="topbar" id="topbar"><span class="t" id="topbar-name">Monograph Bench</span><button type="button" id="nav-toggle" aria-expanded="false">Herbs</button></div>
@@ -34,7 +49,7 @@
     <footer>
       <div class="row"><span class="counts" id="counts">Loading the herbs</span><button type="button" class="quiet" id="save-all" hidden>Save all</button></div>
       <div class="row"><span id="store-note">Each save is a commit to the saves repository.</span><button type="button" class="quiet" id="backup">Download a backup</button></div>
-      <div class="row"><span></span><button type="button" class="quiet" id="forget">Remove the key from this browser</button></div>
+      <div class="row"><button type="button" class="quiet" id="set-password">Set a password</button><button type="button" class="quiet" id="forget">Remove the key from this browser</button></div>
     </footer>
   </aside>
   <main class="sheet" id="sheet"><div class="wrap" id="wrap"><div class="empty" id="empty">Loading the herbs.</div></div></main>
