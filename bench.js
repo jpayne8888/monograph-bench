@@ -379,9 +379,9 @@ async function drawHistory(slug, box) {
     const ul = el("ul", { class: "hist-list" });
     for (const c of commits) {
       const msg = (c.commit.message || "").split("\n")[0], at = c.commit.author.date;
-      const mine = msg.startsWith(SAVE_MARK);
+      const placed = msg.startsWith("Bench import"), mine = placed || msg.startsWith(SAVE_MARK);
       ul.append(el("li", {}, el("span", { class: "when", text: when(at) }),
-        el("span", { class: "what" + (mine ? "" : " outside"), text: mine ? (msg.split(" · ")[1] || "saved") : "Changed outside the bench. " + msg }),
+        el("span", { class: "what" + (mine ? "" : " outside"), text: placed ? "placed on the first Bench outside a save" : mine ? (msg.split(" · ")[1] || "saved") : "Changed outside the bench. " + msg }),
         el("button", { type: "button", class: "quiet", text: "Load into the editor", onclick: async () => {
           try { const v = await db.at(slug, c.sha); S[slug].edit = editable(v); renderHerb(slug); markDirty(slug); $("note").textContent = "Loaded the save from " + when(at) + ". Nothing is written until you save."; }
           catch (e) { $("note").textContent = "That save could not be read (" + (e && e.code || "error") + ")."; }
