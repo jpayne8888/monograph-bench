@@ -19,7 +19,18 @@ const SECTIONS = [
   { key: "spagyrics", label: "Spagyrics & correspondences", guide: 150, rows: 5 },
 ];
 const LOCK_KEY = { overview: "overview", indications_text: "indications", identity: "identity", energetics_note: "energetics", spagyrics: "spagyrics", constituents: "constituents" };
-const SOURCE_NAMES = /\b(Hoffmann|Chevallier|Gladstar|Skenderi|Culpeper|Grieve|Felter|Ellingwood|Scudder|Remington|Maier|Abascal|Yarnell|Rountree|Lininger|Tobyn|Menzies-Trull|Bartram|Weiss|Priest|Galen|Paracelsus|Gerard|Parkinson|Salmon|Pechey|Sayre|Cook|King|Wood|Green|Moore|Bone|Mills|Winston|Tyler|Duke|Maveric|Croll|Pereira|Sayre|NIH|NIDDK|NTP|WHO|NCCIH|AHPA|EMA|BHP|LiverTox|LactMed)\b|A Modern Herbal|American Dispensatory|Commission E|Botanical Safety Handbook|Materia Medica/g;
+const SOURCE_NAMES = /\b(Hoffmann|Chevallier|Gladstar|Skenderi|Culpeper|Grieve|Felter|Ellingwood|Scudder|Remington|Maier|Abascal|Yarnell|Rountree|Lininger|Tobyn|Menzies-Trull|Bartram|Weiss|Priest|Galen|Paracelsus|Gerard|Parkinson|Salmon|Pechey|Sayre|Cook|King|Wood|Green|Moore|Bone|Mills|Winston|Tyler|Duke|Maveric|Croll|Pereira|NIH|NIDDK|NTP|WHO|NCCIH|AHPA|EMA|BHP|LiverTox|LactMed)\b|A Modern Herbal|American Dispensatory|Commission E|Botanical Safety Handbook|Materia Medica/g;
+// The reader gate's word lists. The built-in source names above are the
+// fallback; when the store carries gate.json (written by the generator from
+// the repository's own checkers) its lists replace them, so this page cannot
+// drift from the gate. `british` maps a British spelling to the US one.
+let GATE = { names: SOURCE_NAMES, british: null };
+function useGate(g) {
+  try {
+    if (g && Array.isArray(g.sourceNames) && g.sourceNames.length) GATE.names = new RegExp("\\b(" + g.sourceNames.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")\\b", "g");
+    if (g && g.british && typeof g.british === "object") GATE.british = g.british;
+  } catch {}
+}
 const BANNED = [[":", "colon"], [";", "semicolon"], ["—", "em dash"]];
 const LS = "mb2:draft:";
 // The menu has two pages: the free fifty as settled 2026-09-21, and the
@@ -60,7 +71,7 @@ const lsGet = k => { try { const v = localStorage.getItem(LS + k); return v ? JS
 const lsSet = (k, v) => { try { v ? localStorage.setItem(LS + k, JSON.stringify(v)) : localStorage.removeItem(LS + k); } catch {} };
 // ── The saves repository ─────────────────────────────────────────────────
 // A thin client for GitHub's REST API. `db` is this object once a key is held.
-const TOKEN_KEY = "mb3:token", BLOB = "mb3:blob:";
+const TOKEN_KEY = "mb3:token", BLOB = "mb3:blob:", HANDLED = "mb3:handled:";
 function makeStore(token) {
   const base = "https://api.github.com/repos/" + REPO.owner + "/" + REPO.name;
   async function call(path, opts = {}) {
@@ -94,6 +105,7 @@ function makeStore(token) {
     at: async (slug, commit) => JSON.parse(await call("/contents/herbs/" + slug + ".json?ref=" + commit, { raw: true })),
   };
 }
+const handledDraft = slug => { const s = S[slug]; if (s && s.draftHandled) return s.draftHandled; try { return localStorage.getItem(HANDLED + slug); } catch { return null; } };
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 function grow(t) { t.style.height = "auto"; t.style.height = (t.scrollHeight + 2) + "px"; }
 
@@ -125,11 +137,15 @@ function renderMarkup(text) {
 }
 
 // The checks the repo's gates would run on this text, as chips.
-function gateChips(text) {
+function gateChips(text, opts = {}) {
   const chips = [];
-  for (const [ch, name] of BANNED) { const n = (text.match(new RegExp(ch === "—" ? "—" : "\\" + ch, "g")) || []).length; if (n) chips.push(el("span", { class: "chip warn", title: "The monograph gate refuses a " + name + " in reader prose" }, n + " " + name + (n > 1 ? "s" : ""))); }
-  const names = [...new Set((text.match(SOURCE_NAMES) || []))];
+  for (const [ch, name] of (opts.punctuation === false ? [] : BANNED)) { const n = (text.match(new RegExp(ch === "—" ? "—" : "\\" + ch, "g")) || []).length; if (n) chips.push(el("span", { class: "chip warn", title: "The monograph gate refuses a " + name + " in reader prose" }, n + " " + name + (n > 1 ? "s" : ""))); }
+  const names = [...new Set((text.match(GATE.names) || []))];
   if (names.length) chips.push(el("span", { class: "chip warn", title: "A source name reaching a reader fails the reader gate" }, "names " + names.join(", ")));
+  const brit = [];
+  if (GATE.british) for (const w of new Set(text.toLowerCase().match(/[a-z]+/g) || [])) if (Object.prototype.hasOwnProperty.call(GATE.british, w)) brit.push(w + " \u2192 " + GATE.british[w]);
+  if (/\b[Aa]\s+herb(?:s|al|alist|alists|alism)?\b(?!aceous)/.test(text)) brit.push("a herb \u2192 an herb");
+  if (brit.length) chips.push(el("span", { class: "chip warn", title: "The spelling gate holds new text to US spelling" }, "spelling " + brit.slice(0, 4).join(", ") + (brit.length > 4 ? " and " + (brit.length - 4) + " more" : "")));
   return chips;
 }
 function wordChip(text, guide) {
@@ -137,6 +153,12 @@ function wordChip(text, guide) {
   if (!guide) return el("span", { class: "chip", text: n + " words" });
   const over = n > guide;
   return el("span", { class: "chip" + (over ? " warn" : ""), title: over ? "Over the section's guide of " + guide + ". A guide, not a cap." : "Guide " + guide }, n + " / " + guide);
+}
+
+// A row of gate chips under a field that has no heading of its own, repainted as he types.
+function chipRow(text, opts) {
+  const row = el("div", { class: "meta" }, gateChips(text || "", opts));
+  return { row, paint: v => row.replaceChildren(...gateChips(v || "", opts)) };
 }
 
 // ── Sources ──────────────────────────────────────────────────────────────
@@ -244,21 +266,31 @@ function renderHerb(slug) {
       el("span", { class: "latin", text: d.latin || "" })),
     el("div", { class: "actions" },
       el("button", { type: "button", id: "preview-btn", "aria-pressed": String(previewOn), text: previewOn ? "Hide the page view" : "Show as the page prints", onclick: () => { previewOn = !previewOn; renderHerb(slug); } }),
-      el("button", { type: "button", id: "done-btn", text: d.done ? "Done · undo" : "Mark done", title: d.done ? "Marked done " + when(d.doneAt) + ". Still editable." : "Greys it out in the list. It stays editable.", onclick: () => toggleDone(slug) }),
+      el("button", { type: "button", id: "done-btn", text: d.done ? "Done · undo" : "Mark done", title: d.done ? "Marked done " + when(d.doneAt) + ". Still editable." : "Grays it out in the list. It stays editable.", onclick: () => toggleDone(slug) }),
       el("button", { type: "button", class: "primary", id: "save-btn", text: "Save", onclick: () => save(slug) })),
     el("div", { class: "status", id: "status" }));
   wrapEl.append(head);
+  // A waiting draft is offered until he loads or dismisses it. That choice is
+  // remembered here at once (so redrawing the sheet does not bring the offer
+  // back mid-edit) and written into his next save as `draftSha` (so no other
+  // device offers the same draft again). A new draft has a new sha and is
+  // offered afresh. This page never deletes or writes under drafts/.
   const dr = s.draft, DKEYS = ["overview", "indications_text", "identity", "energetics_note", "spagyrics", "constituents", "preparation"];
-  const carries = dr ? DKEYS.filter(k => k in dr && !same(dr[k], ed[k])) : [];
+  const handled = s.draftSha && (handledDraft(slug) === s.draftSha || d.draftSha === s.draftSha);
+  const carries = dr && !handled ? DKEYS.filter(k => k in dr && !same(dr[k], ed[k])) : [];
   if (carries.length) {
     const label = k => k === "indications_text" ? "indications" : k === "energetics_note" ? "energetics" : k;
+    const settle = () => { try { localStorage.setItem(HANDLED + slug, s.draftSha); } catch {} s.draftHandled = s.draftSha; };
+    const stale = dr.at && d.savedAt && dr.at < d.savedAt;
     wrapEl.append(el("div", { class: "draft", id: "draft" },
       el("h4", { text: "A draft is waiting" }),
       el("p", { text: "Written " + (when(dr.at) || "at an unrecorded time") + (dr.by ? " by " + dr.by : "") + ". It differs from what is in the editor in " + carries.map(label).join(", ") + ". Loading it changes the editor only. Nothing is saved until you save." }),
+      stale ? el("p", { class: "outside", text: "You saved this herb after the draft was written, so the draft may not have seen your latest text." }) : null,
       dr.note ? el("p", { text: dr.note }) : null,
-      el("button", { type: "button", class: "quiet", text: "Load the draft into the editor", onclick: () => { for (const k of carries) ed[k] = clone(dr[k]); renderHerb(slug); markDirty(slug); $("note").textContent = "Loaded the draft. Nothing is written until you save."; } })));
+      el("button", { type: "button", class: "quiet", id: "draft-load", text: "Load the draft into the editor", onclick: () => { for (const k of carries) ed[k] = clone(dr[k]); settle(); renderHerb(slug); markDirty(slug); $("note").textContent = "Loaded the draft. Nothing is written until you save."; } }),
+      " ",
+      el("button", { type: "button", class: "quiet", id: "draft-dismiss", text: "Dismiss the draft", onclick: () => { settle(); renderHerb(slug); $("note").textContent = "The draft is dismissed on this browser. Your next save of this herb records that for your other devices."; } })));
   }
-  if (!db) wrapEl.append(el("div", { class: "banner", id: "nodb", text: "The saves repository is not answering, so nothing typed here will be saved beyond this browser. Reload the page to try again." }));
 
   for (const sec of SECTIONS) {
     const t = textField(slug, sec.key, () => ed[sec.key], v => { ed[sec.key] = v; }, sec.rows, v => paintMeta(slug, sec.key, v, sec.guide));
@@ -288,7 +320,7 @@ function renderHerb(slug) {
     }
     const section = el("section", { class: "sec", id: "sec-" + sec.key }, edit, sourcesPanel(slug, sec.key));
     wrapEl.append(section);
-    paintMeta(slug, sec.key, ed[sec.key], sec.guide, locked.has(sec.key));
+    paintMeta(slug, sec.key, ed[sec.key], sec.guide);
   }
 
   // Constituents: per part, each compound a name, an amount and what it does.
@@ -305,8 +337,9 @@ function renderHerb(slug) {
         const amt = el("input", { type: "text", class: "cell amt", "aria-label": "Amount", placeholder: "amount", value: it.amount || "" });
         amt.addEventListener("input", () => { it.amount = amt.value; if (!it.amount) delete it.amount; markDirty(slug); });
         const rm = el("button", { type: "button", class: "quiet", "aria-label": "Remove " + (it.name || "compound"), text: "Remove", onclick: () => { p.items.splice(ii, 1); markDirty(slug); drawConst(); } });
-        const does = textField(slug, "c-" + p.part + "-" + ii, () => it.does || "", v => { it.does = v; }, 2);
-        cbox.append(el("div", { class: "crow" }, name, amt, rm, does));
+        const cc = chipRow(it.does);
+        const does = textField(slug, "c-" + p.part + "-" + ii, () => it.does || "", v => { it.does = v; }, 2, cc.paint);
+        cbox.append(el("div", { class: "crow" }, name, amt, rm, does), cc.row);
       });
       cbox.append(el("div", {}, el("button", { type: "button", class: "quiet", text: "Add a compound to " + p.part, onclick: () => { p.items.push({ name: "", does: "" }); markDirty(slug); drawConst(); } })));
     });
@@ -321,8 +354,9 @@ function renderHerb(slug) {
   const parts = [...new Set([...(s.seed.parts || []), ...Object.keys(ed.preparation)])];
   for (const part of parts) {
     pedit.append(el("div", { class: "part-label", text: part }));
-    const t = textField(slug, "prep-" + part, () => ed.preparation[part] || "", v => { if (v.trim()) ed.preparation[part] = v; else delete ed.preparation[part]; }, 4);
-    pedit.append(toolbar(t), t);
+    const pc = chipRow(ed.preparation[part], { punctuation: false });
+    const t = textField(slug, "prep-" + part, () => ed.preparation[part] || "", v => { if (v.trim()) ed.preparation[part] = v; else delete ed.preparation[part]; }, 4, pc.paint);
+    pedit.append(toolbar(t), t, pc.row);
     if (previewOn && ed.preparation[part]) pedit.append(el("div", { class: "preview", html: renderMarkup(ed.preparation[part]) }));
     const now = (s.seed.pagePrep || {})[part];
     if (now && !(ed.preparation[part] || "").trim()) pedit.append(el("div", { class: "ref-label", text: "What the page shows now" }), el("div", { class: "ref", text: now }));
@@ -345,10 +379,10 @@ function renderHerb(slug) {
   paintStatus(slug);
 }
 
-function paintMeta(slug, key, text, guide, isLocked) {
+function paintMeta(slug, key, text, guide) {
   const m = $("meta-" + key); if (!m) return;
   const s = S[slug]; const locked = new Set(s.doc.locked || []);
-  m.replaceChildren(locked.has(key) ? el("span", { class: "chip lock", title: "Locked in the repo. An edit here is read as a request to relock.", text: "Locked" }) : null, wordChip(text, guide), ...gateChips(text || ""));
+  m.replaceChildren((locked.has(key) || locked.has(LOCK_KEY[key])) ? el("span", { class: "chip lock", title: "Locked in the repo. An edit here is read as a request to relock.", text: "Locked" }) : null, wordChip(text, guide), ...gateChips(text || ""));
   const pv = $("pv-" + key); if (pv) pv.innerHTML = renderMarkup(text);
 }
 
@@ -491,6 +525,7 @@ async function save(slug, opts = {}) {
   const doc = { slug, name: s.seed.name, latin: s.seed.latin || "", order: s.seed.order, ...clone(s.edit),
     done: "done" in opts ? opts.done : !!s.doc.done, doneAt: "done" in opts ? (opts.done ? now : null) : (s.doc.doneAt || null),
     savedAt: now, saves: (s.doc.saves || 0) + 1, locked: s.doc.locked || [] };
+  const seenDraft = handledDraft(slug) || s.doc.draftSha; if (seenDraft) doc.draftSha = seenDraft;
   if (note) { note.textContent = "Saving…"; note.className = "note"; }
   for (const id of ["save-btn", "save-btn-2", "done-btn"]) { const b = $(id); if (b) b.disabled = true; }
   // A write that never answers would otherwise leave "Saving…" up and the buttons dead for good;
@@ -592,6 +627,7 @@ async function start() {
     $("app").hidden = false; $("empty").textContent = "The herb data could not be loaded (" + (e && e.code || "error") + "). Reload the page."; return;
   }
   $("app").hidden = false;
+  try { useGate(await db.json("gate.json")); } catch {}
   seed.sort((a, b) => a.name.localeCompare(b.name));
   ORDER = seed.map(d => d.slug);
   for (const d of seed) {
