@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<!-- This page is a shell. It holds no herb text. Everything it shows is read
+     from a private repository with a key kept in this browser, and the policy
+     below lets the page talk to GitHub's API and to nothing else. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://api.github.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>Monograph Bench</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Goudy+Bookletter+1911&family=Work+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="gate" id="gate" hidden>
+  <h1>Monograph Bench</h1>
+  <p>This browser has no key to the saves yet. Paste the access token made for the saves repository. It is kept in this browser only and sent to GitHub and nowhere else.</p>
+  <label for="gate-token">Access token</label>
+  <input type="password" id="gate-token" autocomplete="off" spellcheck="false">
+  <button type="button" id="gate-open">Open the bench</button>
+  <div class="err" id="gate-err" role="status"></div>
+</div>
+<div class="app" id="app" hidden>
+  <div class="topbar" id="topbar"><span class="t" id="topbar-name">Monograph Bench</span><button type="button" id="nav-toggle" aria-expanded="false">Herbs</button></div>
+  <aside class="nav" aria-label="Materia medica">
+    <header><h1>Monograph Bench</h1><p>The free fifty and the next fifty, on two pages. Pick an herb, edit, save.</p></header>
+    <div class="shelves" role="tablist" aria-label="Which herbs"><button type="button" role="tab" id="shelf-first" aria-selected="true">The first fifty</button><button type="button" role="tab" id="shelf-next" aria-selected="false">The next fifty</button></div>
+    <div class="find"><input type="search" id="find" placeholder="Find an herb" aria-label="Find an herb" autocomplete="off"></div>
+    <ol class="herbs" id="herbs"></ol>
+    <footer>
+      <div class="row"><span class="counts" id="counts">Loading the herbs</span><button type="button" class="quiet" id="save-all" hidden>Save all</button></div>
+      <div class="row"><span id="store-note">Each save is a commit to the saves repository.</span><button type="button" class="quiet" id="backup">Download a backup</button></div>
+      <div class="row"><span></span><button type="button" class="quiet" id="forget">Remove the key from this browser</button></div>
+    </footer>
+  </aside>
+  <main class="sheet" id="sheet"><div class="wrap" id="wrap"><div class="empty" id="empty">Loading the herbs.</div></div></main>
+</div>
+<script src="bench.js"></script>
+</body>
+</html>
