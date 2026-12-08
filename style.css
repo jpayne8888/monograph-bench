@@ -51,7 +51,7 @@ a { color: var(--green); }
 /* ── Frame ─────────────────────────────────────────────────────────── */
 .app { display: grid; grid-template-columns: 272px minmax(0, 1fr); height: 100%; }
 aside.nav { border-right: 1px solid var(--rule); background: var(--paper); display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; min-height: 0; }
-.shelves { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 0 12px 10px; }
+.shelves { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 4px; padding: 0 12px 10px; }
 .shelves button { font: inherit; font-size: 13px; padding: 7px 6px; border: 1px solid var(--rule); border-radius: 6px; background: transparent; color: var(--ink-soft); cursor: pointer; min-height: 34px; }
 .shelves button[aria-selected="true"] { background: var(--green-bg); border-color: var(--green-bg); color: var(--ink); font-weight: 600; }
 .shelves button:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }

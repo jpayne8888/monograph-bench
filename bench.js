@@ -40,10 +40,23 @@ const LS = "mb2:draft:";
 // has opened them as names an overview may carry.
 let shelf = "first";
 const shelfOf = slug => (S[slug] && S[slug].seed.shelf === "next") ? "next" : "first";
+// A third page, shown only when the store carries batch.json: the herbs of
+// the next release, picked out of the two shelves so he can work on them
+// alone. {"name": "The next batch", "slugs": [...]}; a slug the seed does not
+// hold is ignored.
+let BATCH = new Set();
+const onShelf = (slug, which) => which === "batch" ? BATCH.has(slug) : shelfOf(slug) === which;
+function useBatch(b) {
+  const slugs = b && Array.isArray(b.slugs) ? b.slugs.filter(sl => S[sl]) : [];
+  BATCH = new Set(slugs);
+  const btn = $("shelf-batch"); btn.hidden = !BATCH.size;
+  if (BATCH.size) btn.textContent = (typeof b.name === "string" && b.name.trim() ? b.name.trim() : "The next batch") + " (" + BATCH.size + ")";
+}
 function showShelf(which) {
-  shelf = which === "next" ? "next" : "first";
+  shelf = which === "batch" && BATCH.size ? "batch" : which === "next" ? "next" : "first";
   $("shelf-first").setAttribute("aria-selected", String(shelf === "first"));
   $("shelf-next").setAttribute("aria-selected", String(shelf === "next"));
+  $("shelf-batch").setAttribute("aria-selected", String(shelf === "batch"));
   try { localStorage.setItem("mb2:shelf", shelf); } catch {}
   paintNav();
 }
@@ -467,7 +480,7 @@ function paintNav() {
   for (const slug of ORDER) {
     const s = S[slug]; const li = $("li-" + slug); if (!li) continue;
     li.classList.toggle("done", !!s.doc.done);
-    const onPage = shelfOf(slug) === shelf;
+    const onPage = onShelf(slug, shelf);
     li.hidden = q ? !(s.doc.name.toLowerCase().includes(q) || (s.doc.latin || "").toLowerCase().includes(q) || slug.includes(q)) : !onPage;
     const marks = li.querySelector(".marks"); marks.replaceChildren();
     if (s.dirty) marks.append(el("span", { class: "dot", title: "Unsaved changes" }));
@@ -483,7 +496,7 @@ function paintNav() {
 function select(slug) {
   current = slug;
   renderHerb(slug);
-  if (shelfOf(slug) !== shelf) showShelf(shelfOf(slug)); else paintNav();
+  if (!onShelf(slug, shelf)) showShelf(shelfOf(slug)); else paintNav();
   try { history.replaceState(null, "", "#" + slug); } catch {}
   $("sheet").scrollTop = 0;
   $("app").classList.remove("nav-open"); $("nav-toggle").setAttribute("aria-expanded", "false");
@@ -699,15 +712,17 @@ async function start() {
   $("find").addEventListener("input", paintNav);
   $("shelf-first").addEventListener("click", () => showShelf("first"));
   $("shelf-next").addEventListener("click", () => showShelf("next"));
-  try { if (localStorage.getItem("mb2:shelf") === "next") shelf = "next"; } catch {}
+  $("shelf-batch").addEventListener("click", () => showShelf("batch"));
+  try { useBatch(await db.json("batch.json")); } catch { useBatch(null); }
+  try { const kept = localStorage.getItem("mb2:shelf"); if (kept === "next" || (kept === "batch" && BATCH.size)) shelf = kept; } catch {}
   $("save-all").addEventListener("click", saveAll);
   $("backup").addEventListener("click", backup);
   $("nav-toggle").addEventListener("click", () => { const open = $("app").classList.toggle("nav-open"); $("nav-toggle").setAttribute("aria-expanded", String(open)); });
   window.addEventListener("beforeunload", e => { if (ORDER.some(sl => S[sl].dirty)) { e.preventDefault(); e.returnValue = ""; } });
   document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); if (current && S[current].dirty) save(current); } });
   const hash = (location.hash || "").slice(1);
-  select(S[hash] ? hash : (ORDER.find(sl => shelfOf(sl) === shelf) || ORDER[0]));
-  showShelf(shelfOf(current));
+  select(S[hash] ? hash : (ORDER.find(sl => onShelf(sl, shelf)) || ORDER[0]));
+  showShelf(onShelf(current, shelf) ? shelf : shelfOf(current));
   paintNav();
 
   $("set-password").addEventListener("click", () => setPassword(token));
