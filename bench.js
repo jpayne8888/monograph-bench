@@ -463,7 +463,7 @@ function paintStatus(slug) {
   }
   else if (s.doc.savedAt) bits.push(el("span", { text: "Saved " + when(s.doc.savedAt) + (s.doc.saves ? " · " + s.doc.saves + (s.doc.saves === 1 ? " save" : " saves") : "") }));
   else bits.push(el("span", { text: "Not yet saved on this bench" }));
-  if ((s.published || []).length) bits.push(el("span", { id: "published-note", text: s.published.map(k => SECTIONS.find(x => x.key === k)?.label || k).join(" and ") + " as published, newer than this save" }));
+  if ((s.published || []).length) bits.push(el("span", { id: "published-note", text: s.published.map(k => SECTIONS.find(x => x.key === k)?.label || k).join(" and ") + " as the app holds it, newer than this save" }));
   if (s.doc.done) bits.push(el("span", { text: "Marked done " + when(s.doc.doneAt) }));
   const lk = (s.doc.locked || []).length; if (lk) bits.push(el("span", { text: lk + " of 6 sections locked in the repo" }));
   st.replaceChildren(...bits);
