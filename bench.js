@@ -62,6 +62,10 @@ function showShelf(which) {
 }
 const S = {};            // slug -> { seed, doc, edit, dirty, cites }
 let ORDER = [], db = null, current = null, previewOn = false, unsubHerbs = null;
+// The sections whose text in the app came after his save (published.json in the
+// store): slug -> { save: the save's blob sha, fields }. They open on the app's
+// text. A new save has a new sha, so it is always shown as he saved it.
+let PUBLISHED = {};
 
 // ── Small helpers ────────────────────────────────────────────────────────
 const $ = id => document.getElementById(id);
@@ -459,6 +463,7 @@ function paintStatus(slug) {
   }
   else if (s.doc.savedAt) bits.push(el("span", { text: "Saved " + when(s.doc.savedAt) + (s.doc.saves ? " · " + s.doc.saves + (s.doc.saves === 1 ? " save" : " saves") : "") }));
   else bits.push(el("span", { text: "Not yet saved on this bench" }));
+  if ((s.published || []).length) bits.push(el("span", { id: "published-note", text: s.published.map(k => SECTIONS.find(x => x.key === k)?.label || k).join(" and ") + " as published, newer than this save" }));
   if (s.doc.done) bits.push(el("span", { text: "Marked done " + when(s.doc.doneAt) }));
   const lk = (s.doc.locked || []).length; if (lk) bits.push(el("span", { text: lk + " of 6 sections locked in the repo" }));
   st.replaceChildren(...bits);
@@ -548,7 +553,7 @@ async function save(slug, opts = {}) {
     doc.changed = changed;
     s.sha = await patient(db.put(slug, doc, s.sha, SAVE_MARK + " " + s.seed.name + " · " + (changed.join(", ") || ("done" in opts ? (opts.done ? "marked done" : "done undone") : "saved"))));
     try { localStorage.setItem(BLOB + s.sha, JSON.stringify(doc)); } catch {}
-    s.doc = { ...s.seed, ...doc }; s.fromStore = true; s.edit = editable(s.doc); s.dirty = false; s.newer = false; s.overwrite = false; s.base = fp(s.doc); lsSet(slug, null);
+    s.published = []; s.doc = { ...s.seed, ...doc }; s.fromStore = true; s.edit = editable(s.doc); s.dirty = false; s.newer = false; s.overwrite = false; s.base = fp(s.doc); lsSet(slug, null);
     if (current === slug) { renderHerb(slug); const n = $("note"); if (n) n.textContent = "Saved " + when(now) + (changed.length ? " · " + changed.join(", ") : "") + "."; }
     paintNav();
     return true;
@@ -582,6 +587,9 @@ function buildNav() {
 }
 function applyStoreDoc(slug, data) {
   const s = S[slug]; if (!s) return;
+  const pub = PUBLISHED[slug], later = pub && pub.save === s.sha ? pub.fields.filter(k => typeof s.seed[k] === "string" && s.seed[k].trim()) : [];
+  if (later.length) data = { ...data, ...Object.fromEntries(later.map(k => [k, s.seed[k]])) };
+  s.published = later;
   const merged = { ...s.seed, ...data, evidence: s.seed.evidence, flags: s.seed.flags, parts: s.seed.parts, pagePrep: s.seed.pagePrep, locked: s.seed.locked };
   const wasDirty = s.dirty;
   s.doc = merged; s.fromStore = true;
@@ -714,6 +722,7 @@ async function start() {
   $("shelf-next").addEventListener("click", () => showShelf("next"));
   $("shelf-batch").addEventListener("click", () => showShelf("batch"));
   try { useBatch(await db.json("batch.json")); } catch { useBatch(null); }
+  try { PUBLISHED = await db.json("published.json"); } catch { PUBLISHED = {}; }
   try { const kept = localStorage.getItem("mb2:shelf"); if (kept === "next" || (kept === "batch" && BATCH.size)) shelf = kept; } catch {}
   $("save-all").addEventListener("click", saveAll);
   $("backup").addEventListener("click", backup);
